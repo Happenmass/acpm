@@ -9,8 +9,8 @@ android {
         applicationId = "dev.androidagent.sample"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
         testInstrumentationRunner = "dev.androidagent.sample.SampleProbe"
     }
     buildTypes.getByName("debug") {
@@ -26,12 +26,13 @@ android {
     defaultConfig.ndk.abiFilters += "arm64-v8a"
     androidResources.noCompress += listOf("bin", "onnx", "int8", "f32", "i32")
 }
-kotlin { jvmToolchain(17) }
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
     implementation(project(":sdk"))
     implementation(project(":client"))
     if (providers.gradleProperty("agentBackends").isPresent) implementation(project(":backends"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    testImplementation("junit:junit:4.13.2")
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
@@ -47,8 +48,10 @@ if (providers.gradleProperty("speechHtp").isPresent) {
     val output = layout.buildDirectory.dir("generated/speechModelAssets")
     val stageWeights by tasks.registering(Exec::class) {
         inputs.file(root.file("tools/stage-speech-models.py"))
+        val bundleQwen = providers.gradleProperty("bundleQwenModels").isPresent
         val profile = providers.gradleProperty("htpProfile").getOrElse("sm8850-o3")
         val modelLock = rootProject.file(providers.gradleProperty("htpModelLock").getOrElse("tools/qwen-htp/models.json"))
+        inputs.property("bundleQwen", bundleQwen)
         inputs.property("htpProfile", profile)
         inputs.file(modelLock)
         inputs.file(root.file("tools/qwen-htp/model_lock.py"))
@@ -56,7 +59,18 @@ if (providers.gradleProperty("speechHtp").isPresent) {
         // Verify the shared cache every time the model APK is assembled.
         outputs.upToDateWhen { false }
         outputs.dir(output)
-        commandLine("python3", root.file("tools/stage-speech-models.py").asFile, "--output", output.get().asFile, "--profile", profile, "--model-lock", modelLock)
+        val args = mutableListOf(
+            "python3",
+            root.file("tools/stage-speech-models.py").asFile.absolutePath,
+            "--output",
+            output.get().asFile.absolutePath,
+            "--profile",
+            profile,
+            "--model-lock",
+            modelLock.absolutePath,
+        )
+        if (!bundleQwen) args.add("--skip-qwen")
+        commandLine(args)
     }
     android.sourceSets.getByName("main").assets.srcDir(output)
     tasks.named("preBuild").configure { dependsOn(stageWeights) }

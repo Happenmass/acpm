@@ -13,7 +13,7 @@ android {
     }
     publishing.singleVariant("release") { withSourcesJar() }
 }
-kotlin { jvmToolchain(17) }
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies { api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2") }
 publishing.repositories.maven {
     name = "Development"

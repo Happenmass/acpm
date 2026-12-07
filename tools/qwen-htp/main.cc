@@ -134,8 +134,19 @@ int run(int argc, char** argv, const char*& stage) {
         constexpr std::string_view burstPrefix = "burst\t";
         const std::string_view payload(request.data() + split + 1, request.size() - split - 1);
         const bool burst = payload.starts_with(burstPrefix);
+        stage = "HTP_WORKER_REQUEST";
+        auto audioPath = payload.substr(burst ? burstPrefix.size() : 0);
+        std::string_view hints;
+        constexpr std::string_view hintsPrefix = "hints\t";
+        if (audioPath.starts_with(hintsPrefix)) {
+            audioPath.remove_prefix(hintsPrefix.size());
+            const auto end = audioPath.find('\t');
+            if (end == std::string_view::npos || end > 40'000) throw WorkerError{"INVALID_HINT_FRAME"};
+            hints = audioPath.substr(0, end);
+            audioPath.remove_prefix(end + 1);
+        }
         stage = "HTP_WORKER_WAV";
-        const auto samples = readWav(std::string(payload.substr(burst ? burstPrefix.size() : 0)));
+        const auto samples = readWav(std::string(audioPath));
         double loadMs = 0;
         if (!engine) {
             stage = "HTP_MODEL_LOAD";
@@ -146,7 +157,7 @@ int run(int argc, char** argv, const char*& stage) {
                 std::chrono::steady_clock::now() - initialized).count();
         }
         serviceState("RUNNING");
-        auto result = engine->transcribe(samples.data(), samples.size(), "auto", stage, 1024, burst);
+        auto result = engine->transcribe(samples.data(), samples.size(), "auto", stage, 1024, burst, hints);
         if (result.token_limit) throw WorkerError{"KV_CAPACITY_EXHAUSTED"};
         stage = "HTP_WORKER_IO";
         for (char& c : result.text) {

@@ -1,26 +1,112 @@
 {
-  "libraries": {
-    "libQnnHtp.so": {
-      "sha256": "09e930b6af975bae23bcf6965ac2ce60f6b999aff37cb7eabe9b4d7c1bc3f264",
-      "sdkPath": "lib/aarch64-android/libQnnHtp.so"
+  "schemaVersion": 2,
+  "sdks": {
+    "2.50.0.260828": {
+      "envVar": "QAIRT_250_SDK_ROOT",
+      "fallbackEnvVar": "QAIRT_SDK_ROOT",
+      "defaultCachePath": "dependencies/qairt/2.50.0/sdk/qairt/2.50.0.260828",
+      "sdkUrl": "https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.50.0.260828/v2.50.0.260828.zip",
+      "notices": {
+        "LICENSE.pdf": "ec1dccfdcba5c6e64126e84199b8362bf4999107bfa567ebe831dbb4c461692b",
+        "NOTICE.txt": "0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924",
+        "QNN_NOTICE.txt": "0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924"
+      },
+      "commonLibraries": {
+        "libQnnHtp.so": {
+          "sha256": "09e930b6af975bae23bcf6965ac2ce60f6b999aff37cb7eabe9b4d7c1bc3f264",
+          "sdkPath": "lib/aarch64-android/libQnnHtp.so"
+        },
+        "libQnnSystem.so": {
+          "sha256": "b30bd9880dc48f6c5349185a7d45b326f8a064b10072e60094354fa23d9a2027",
+          "sdkPath": "lib/aarch64-android/libQnnSystem.so"
+        }
+      }
     },
-    "libQnnSystem.so": {
-      "sha256": "b30bd9880dc48f6c5349185a7d45b326f8a064b10072e60094354fa23d9a2027",
-      "sdkPath": "lib/aarch64-android/libQnnSystem.so"
-    },
-    "libQnnHtpV81Stub.so": {
-      "sha256": "5b0ea1ef9929bdfcdda0d8dfc6ddffdc913fa2be02cf01a1574d644b2e0e0d38",
-      "sdkPath": "lib/aarch64-android/libQnnHtpV81Stub.so"
-    },
-    "libQnnHtpV81Skel.so": {
-      "sha256": "9b7266e38aea818a1caeba5cbfebd9a8cbdba8f25dd82126d9b44ebf4fec4fa0",
-      "sdkPath": "lib/hexagon-v81/unsigned/libQnnHtpV81Skel.so"
+    "2.52.0.261104": {
+      "envVar": "QAIRT_252_SDK_ROOT",
+      "defaultCachePath": "dependencies/qairt/2.52.0/sdk/qairt/2.52.0.261104",
+      "sdkUrl": "https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.52.0.261104/v2.52.0.261104.zip",
+      "notices": {
+        "LICENSE.pdf": "ec1dccfdcba5c6e64126e84199b8362bf4999107bfa567ebe831dbb4c461692b",
+        "NOTICE.txt": "0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924",
+        "QNN_NOTICE.txt": "0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924"
+      },
+      "commonLibraries": {
+        "libQnnHtp.so": {
+          "sha256": "1f39073711e87bca212fef7a1d3dc21a5aa18ba4ab60f2750639eff4e6bfbb52",
+          "sdkPath": "lib/aarch64-android/libQnnHtp.so"
+        },
+        "libQnnSystem.so": {
+          "sha256": "a727710c45e3c8d92e555475c2476a7d68c5470a06103a2a32971632c2b88dff",
+          "sdkPath": "lib/aarch64-android/libQnnSystem.so"
+        }
+      }
     }
   },
-  "notices": {
-    "LICENSE.pdf": "ec1dccfdcba5c6e64126e84199b8362bf4999107bfa567ebe831dbb4c461692b",
-    "NOTICE.txt": "0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924",
-    "QNN_NOTICE.txt": "0c5e8aad3506d0ab881cabaf0dae8de64e1784dc1ee6c873caf24a78fbf01924"
-  },
-  "sdkUrl": "https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.50.0.260828/v2.50.0.260828.zip"
+  "runtimes": {
+    "2.50.0.260828-v75": {
+      "qairtVersion": "2.50.0.260828",
+      "hexagon": "v75",
+      "htpArch": 75,
+      "socModels": ["SM8650"],
+      "libraries": {
+        "libQnnHtpV75Stub.so": {
+          "sha256": "8be2bf0b0c6839d3e3bf9d8435e9b92d3fde0ccdea343d89960d75285ad28dab",
+          "sdkPath": "lib/aarch64-android/libQnnHtpV75Stub.so"
+        },
+        "libQnnHtpV75Skel.so": {
+          "sha256": "2f6cfe5aae553d8ec88b6741bf8598a557375eacfc58056c2667fc43fda64f6a",
+          "sdkPath": "lib/hexagon-v75/unsigned/libQnnHtpV75Skel.so"
+        }
+      }
+    },
+    "2.50.0.260828-v79": {
+      "qairtVersion": "2.50.0.260828",
+      "hexagon": "v79",
+      "htpArch": 79,
+      "socModels": ["SM8750"],
+      "libraries": {
+        "libQnnHtpV79Stub.so": {
+          "sha256": "42c2e49965c66e4924fe509ba9547c4d04ad9e618c950dd8b1eaa84fab0d0ca9",
+          "sdkPath": "lib/aarch64-android/libQnnHtpV79Stub.so"
+        },
+        "libQnnHtpV79Skel.so": {
+          "sha256": "238675526b2932efe83a66784937e310ce238e76577e16e9c4358e81711e5333",
+          "sdkPath": "lib/hexagon-v79/unsigned/libQnnHtpV79Skel.so"
+        }
+      }
+    },
+    "2.50.0.260828-v81": {
+      "qairtVersion": "2.50.0.260828",
+      "hexagon": "v81",
+      "htpArch": 81,
+      "socModels": ["SM8850"],
+      "libraries": {
+        "libQnnHtpV81Stub.so": {
+          "sha256": "5b0ea1ef9929bdfcdda0d8dfc6ddffdc913fa2be02cf01a1574d644b2e0e0d38",
+          "sdkPath": "lib/aarch64-android/libQnnHtpV81Stub.so"
+        },
+        "libQnnHtpV81Skel.so": {
+          "sha256": "9b7266e38aea818a1caeba5cbfebd9a8cbdba8f25dd82126d9b44ebf4fec4fa0",
+          "sdkPath": "lib/hexagon-v81/unsigned/libQnnHtpV81Skel.so"
+        }
+      }
+    },
+    "2.52.0.261104-v85": {
+      "qairtVersion": "2.52.0.261104",
+      "hexagon": "v85",
+      "htpArch": 85,
+      "socModels": ["SM8950", "SM8975"],
+      "libraries": {
+        "libQnnHtpV85Stub.so": {
+          "sha256": "7b2e97994f94089388c3c7e295ab127423712dd6654aa9291e45c79c4346fd62",
+          "sdkPath": "lib/aarch64-android/libQnnHtpV85Stub.so"
+        },
+        "libQnnHtpV85Skel.so": {
+          "sha256": "ed8bb4925a186097b42bac606ff0350246ebdeb531272db6f04e0226aa67c3c3",
+          "sdkPath": "lib/hexagon-v85/unsigned/libQnnHtpV85Skel.so"
+        }
+      }
+    }
+  }
 }

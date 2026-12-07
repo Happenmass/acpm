@@ -7,7 +7,7 @@ plugins {
 android {
     namespace = "dev.androidagent.speech"
     compileSdk = 35
-    ndkVersion = "28.2.13676358"
+    ndkVersion = providers.gradleProperty("androidNdkVersion").getOrElse("28.2.13676358")
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -15,7 +15,7 @@ android {
     }
     publishing.singleVariant("release") { withSourcesJar() }
 }
-kotlin { jvmToolchain(17) }
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 val sherpaAar = providers.gradleProperty("sherpaAar").orElse(
     System.getProperty("user.home") + "/.cache/codex/dependencies/sherpa-onnx/2.0.1/sherpa-onnx-2.0.1.aar"
@@ -56,7 +56,7 @@ if (providers.gradleProperty("speechHtp").isPresent) {
     val prepareHtp by tasks.registering(Exec::class) {
         val jni = layout.buildDirectory.dir("generated/htpJni")
         val assets = layout.buildDirectory.dir("generated/htpAssets")
-        val profile = providers.gradleProperty("htpProfile").getOrElse("sm8850-o3")
+        val profile = providers.gradleProperty("htpProfile").getOrElse("multi")
         val modelLock = rootProject.file(providers.gradleProperty("htpModelLock").getOrElse("tools/qwen-htp/models.json"))
         inputs.property("htpProfile", profile)
         inputs.file(modelLock)
@@ -66,6 +66,7 @@ if (providers.gradleProperty("speechHtp").isPresent) {
         outputs.dirs(jni, assets)
         commandLine("python3", sources.file("tools/qwen-htp/build.py").asFile,
             "--jni", jni.get().asFile, "--assets", assets.get().asFile,
+            "--ndk", androidComponents.sdkComponents.ndkDirectory.get().asFile,
             "--profile", profile, "--model-lock", modelLock, "--runtime-lock", runtimeLock)
     }
     android.sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/htpJni"))

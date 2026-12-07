@@ -4,23 +4,49 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Bundle
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
-import android.widget.ArrayAdapter
+import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import dev.androidagent.client.McpTurnOutcome
 import dev.androidagent.sample.androiduse.AndroidUseSession
-import dev.androidagent.sdk.AgentRuntime
+import dev.androidagent.sample.ui.AcpmComponents.ToastController
+import dev.androidagent.sample.ui.AcpmComponents.borderedButton
+import dev.androidagent.sample.ui.AcpmComponents.brandMarkView
+import dev.androidagent.sample.ui.AcpmComponents.column
+import dev.androidagent.sample.ui.AcpmComponents.copyIconButton
+import dev.androidagent.sample.ui.AcpmComponents.destructiveButton
+import dev.androidagent.sample.ui.AcpmComponents.dividerView
+import dev.androidagent.sample.ui.AcpmComponents.dp
+import dev.androidagent.sample.ui.AcpmComponents.dpF
+import dev.androidagent.sample.ui.AcpmComponents.glassCard
+import dev.androidagent.sample.ui.AcpmComponents.iconButton
+import dev.androidagent.sample.ui.AcpmComponents.innerWell
+import dev.androidagent.sample.ui.AcpmComponents.label
+import dev.androidagent.sample.ui.AcpmComponents.padDp
+import dev.androidagent.sample.ui.AcpmComponents.primaryButton
+import dev.androidagent.sample.ui.AcpmComponents.row
+import dev.androidagent.sample.ui.AcpmComponents.sectionHeader
+import dev.androidagent.sample.ui.AcpmComponents.spaced
+import dev.androidagent.sample.ui.AcpmComponents.statusPill
+import dev.androidagent.sample.ui.AcpmComponents.styledCheckBox
+import dev.androidagent.sample.ui.AcpmComponents.styledInput
+import dev.androidagent.sample.ui.AcpmComponents.styledSpinner
+import dev.androidagent.sample.ui.AcpmPalette
+import dev.androidagent.sample.ui.AcpmTheme
 import dev.androidagent.sdk.AgentRun
+import dev.androidagent.sdk.AgentRuntime
 import dev.androidagent.sdk.DeviceSupport
 import dev.androidagent.sdk.ModelEndpoint
 import dev.androidagent.sdk.RunStatus
@@ -39,6 +65,8 @@ class MainActivity : Activity() {
     private val runtime by lazy { AgentRuntime.get(applicationContext) }
     private val preferences by lazy { getSharedPreferences("sample-model", MODE_PRIVATE) }
     private val notes by lazy { SampleNotes(applicationContext) }
+    private lateinit var palette: AcpmPalette
+    private lateinit var toast: ToastController
     private lateinit var promptField: EditText
     private lateinit var noteStatus: TextView
     private lateinit var revokeNote: Button
@@ -46,67 +74,199 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        palette = AcpmTheme.palette(this)
+
         val installed = runtime.installedBackends()
-        val listing = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                installed.map { "${it.backend.name} · ${it.version}" })
-        }
-        val endpoint = field("Model base URL", preferences.getString("endpoint", "").orEmpty(),
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-        val model = field("Model identifier", preferences.getString("model", "").orEmpty())
-        val credential = field("API key if required", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-            .apply { isSaveEnabled = false }
-        val task = field("Task", "Discover the Android host's read_note tool if needed. " +
-            "Call it with id demo and tell me the release codename from its result. Use the host tool.")
+        val listing = styledSpinner(this, palette, installed.map { "${it.backend.name} · ${it.version}" })
+        val endpoint = styledInput(
+            this,
+            palette,
+            "Model base URL",
+            preferences.getString("endpoint", "").orEmpty(),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+        )
+        val model = styledInput(this, palette, "Model identifier", preferences.getString("model", "").orEmpty())
+        val credential = styledInput(
+            this,
+            palette,
+            "API key if required",
+            "",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        ).apply { isSaveEnabled = false }
+        val task = styledInput(
+            this,
+            palette,
+            "Task",
+            "Discover the Android host's read_note tool if needed. " +
+                "Call it with id demo and tell me the release codename from its result. Use the host tool.",
+            minLines = 3,
+        )
         promptField = task
-        noteStatus = TextView(this)
-        val selectNote = Button(this).apply { text = "Choose text document" }
-        revokeNote = Button(this).apply { text = "Revoke document access" }
-        val status = TextView(this)
-        val output = TextView(this).apply { setTextIsSelectable(true) }
-        val fresh = CheckBox(this).apply { text = "Start a new session" }
-        val scripts = CheckBox(this).apply { text = "Allow JavaScript in the demo workspace" }
-        val background = CheckBox(this).apply { text = "Keep running when I leave the app" }
-        val androidUse = CheckBox(this).apply { text = "Allow Android Use for this task" }
-        val chooseApp = Button(this).apply {
-            text = "Choose Android app"
+        noteStatus = label(this, "", 12.5f, palette.textSecondary)
+        val selectNote = borderedButton(this, palette, "Choose text document")
+        revokeNote = borderedButton(this, palette, "Revoke document access")
+        val status = label(this, "Checking local runtime…", 13f, palette.textPrimary, bold = true)
+        val output = label(this, "Output stream will appear here.", 12.5f, palette.textPrimary, mono = true).apply {
+            setTextIsSelectable(true)
+        }
+        val fresh = styledCheckBox(this, palette, "Start a new session")
+        val scripts = styledCheckBox(this, palette, "Allow JavaScript in the demo workspace")
+        val background = styledCheckBox(this, palette, "Keep running when I leave the app")
+        val androidUse = styledCheckBox(this, palette, "Allow Android Use for this task")
+        val chooseApp = borderedButton(this, palette, "Choose Android app", accentColor = palette.purple).apply {
             visibility = View.GONE
             setOnClickListener { chooseAndroidApp(this) }
         }
-        val accessibility = Button(this).apply {
-            text = "Android Accessibility settings"
+        val accessibility = borderedButton(this, palette, "Android Accessibility settings").apply {
             visibility = View.GONE
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
-        androidUse.setOnCheckedChangeListener { _, enabled ->
-            chooseApp.visibility = if (enabled) View.VISIBLE else View.GONE
-            accessibility.visibility = chooseApp.visibility
+        val androidUseActions = column(this).apply {
+            visibility = View.GONE
+            addView(chooseApp, spaced(this@MainActivity, 6))
+            addView(accessibility, spaced(this@MainActivity, 8))
         }
-        val run = Button(this).apply { text = "Run task"; isEnabled = false }
-        val cancel = Button(this).apply { text = "Cancel"; isEnabled = false }
-        val speech = Button(this).apply {
-            text = "Speech tools"
+        androidUse.setOnCheckedChangeListener { _, enabled ->
+            val vis = if (enabled) View.VISIBLE else View.GONE
+            chooseApp.visibility = vis
+            accessibility.visibility = vis
+            androidUseActions.visibility = vis
+        }
+        val run = primaryButton(this, palette, "Run task").apply { isEnabled = false }
+        val cancel = destructiveButton(this, palette, "Cancel").apply { isEnabled = false }
+        val speech = borderedButton(this, palette, "Speech tools", accentColor = palette.teal).apply {
+            minHeight = dp(this@MainActivity, 36)
+            minimumHeight = dp(this@MainActivity, 36)
+            padDp(12, 6, 12, 6)
             setOnClickListener { startActivity(Intent(this@MainActivity, SpeechActivity::class.java)) }
         }
-        val title = TextView(this).apply { text = "Local Agent"; textSize = 28f }
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val margin = (24 * resources.displayMetrics.density).toInt()
-            setPadding(margin, margin, margin, margin)
-            for (view in listOf<View>(title, speech, status, listing, endpoint, model, credential, noteStatus, selectNote, revokeNote, task, fresh, scripts, background, androidUse, chooseApp, accessibility, run, cancel, output)) {
-                addView(view)
-            }
+
+        val statusBadgeSlot = FrameLayout(this)
+        val statusCard = glassCard(this, palette, paddingDp = AcpmTheme.SPACING_M) {
+            addView(row(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(statusBadgeSlot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = dp(this@MainActivity, 8)
+                })
+            })
         }
-        val screen = ScrollView(this).apply {
-            isFillViewport = true
-            addView(form)
+
+        val rootFrame = FrameLayout(this).apply { setBackgroundColor(palette.windowBg) }
+        toast = ToastController(rootFrame)
+
+        val shell = column(this).apply {
+            setBackgroundColor(palette.windowBg)
             setOnApplyWindowInsetsListener { view, insets ->
-                @Suppress("DEPRECATION")
-                view.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+                if (Build.VERSION.SDK_INT >= 30) {
+                    val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                } else {
+                    @Suppress("DEPRECATION")
+                    view.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+                }
                 insets
             }
         }
-        setContentView(screen)
+
+        val topBar = row(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            padDp(AcpmTheme.SPACING_L, 12, AcpmTheme.SPACING_L, 10)
+            addView(iconButton(this@MainActivity, palette, R.drawable.ic_acpm_back, "Back") { finish() })
+            addView(brandMarkView(this@MainActivity, 30), LinearLayout.LayoutParams(dp(this@MainActivity, 30), dp(this@MainActivity, 30)).apply {
+                marginStart = dp(this@MainActivity, 10)
+            })
+            addView(column(this@MainActivity).apply {
+                padDp(10, 0, 8, 0)
+                addView(label(this@MainActivity, "Local Agent", 17.5f, palette.textPrimary, bold = true))
+                addView(label(this@MainActivity, "ACP runtime & host tools", 11.5f, palette.textSecondary))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(speech)
+        }
+        shell.addView(topBar)
+
+        val form = column(this).apply {
+            padDp(AcpmTheme.SPACING_L, 4, AcpmTheme.SPACING_L, 28)
+
+            // Status Banner Card
+            addView(statusCard)
+
+            // Card 1: Backend & Model Endpoint
+            addView(glassCard(this@MainActivity, palette) {
+                addView(sectionHeader(this@MainActivity, palette, "Backend & Endpoint", R.drawable.ic_acpm_cpu, palette.indigo))
+                addView(fieldLabel("Backend"), spaced(this@MainActivity, 10))
+                addView(listing, spaced(this@MainActivity, 4))
+                addView(fieldLabel("Model base URL"), spaced(this@MainActivity, 10))
+                addView(endpoint, spaced(this@MainActivity, 4))
+                addView(fieldLabel("Model identifier"), spaced(this@MainActivity, 10))
+                addView(model, spaced(this@MainActivity, 4))
+                addView(fieldLabel("API key if required"), spaced(this@MainActivity, 10))
+                addView(credential, spaced(this@MainActivity, 4))
+            }, spaced(this@MainActivity, 12))
+
+            // Card 2: Host Tools & Permissions
+            addView(glassCard(this@MainActivity, palette) {
+                addView(sectionHeader(this@MainActivity, palette, "Host Tools & Permissions", R.drawable.ic_acpm_shield, palette.purple))
+                addView(innerWell(this@MainActivity, palette, paddingHDp = 12, paddingVDp = 9) {
+                    addView(noteStatus)
+                }, spaced(this@MainActivity, 10))
+                addView(row(this@MainActivity).apply {
+                    addView(selectNote, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(revokeNote, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = dp(this@MainActivity, 8)
+                    })
+                }, spaced(this@MainActivity, 8))
+                addView(dividerView(this@MainActivity, palette), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(1, dp(this@MainActivity, 1))).apply {
+                    topMargin = dp(this@MainActivity, 12)
+                    bottomMargin = dp(this@MainActivity, 6)
+                })
+                addView(fresh)
+                addView(scripts)
+                addView(background)
+                addView(androidUse)
+                addView(androidUseActions, spaced(this@MainActivity, 4))
+            }, spaced(this@MainActivity, 12))
+
+            // Card 3: Task & Run Controls
+            addView(glassCard(this@MainActivity, palette) {
+                addView(sectionHeader(this@MainActivity, palette, "Task", R.drawable.ic_acpm_agent, palette.cyan))
+                addView(task, spaced(this@MainActivity, 10))
+                addView(row(this@MainActivity).apply {
+                    addView(run, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(cancel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        marginStart = dp(this@MainActivity, 8)
+                    })
+                }, spaced(this@MainActivity, 12))
+            }, spaced(this@MainActivity, 12))
+
+            // Card 4: Output Console
+            addView(glassCard(this@MainActivity, palette, tint = palette.teal) {
+                addView(sectionHeader(
+                    this@MainActivity,
+                    palette,
+                    "Output",
+                    R.drawable.ic_acpm_bolt,
+                    palette.teal,
+                    trailing = copyIconButton(this@MainActivity, palette, "Copy output", { output.text.toString() }) {
+                        toast.show("Output copied", palette)
+                    },
+                ))
+                addView(innerWell(this@MainActivity, palette, paddingHDp = 12, paddingVDp = 10) {
+                    addView(output)
+                }, spaced(this@MainActivity, 10))
+            }, spaced(this@MainActivity, 12))
+        }
+
+        val screen = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(form)
+        }
+        shell.addView(screen, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        rootFrame.addView(shell, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(rootFrame)
+        AcpmTheme.applySystemBars(this, palette)
+
         background.setOnCheckedChangeListener { _, enabled ->
             if (enabled && Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -140,7 +300,8 @@ class MainActivity : Activity() {
             }
         }
         scope.launch {
-            status.text = when (val support = DeviceSupport.check(applicationContext)) {
+            val support = DeviceSupport.check(applicationContext)
+            status.text = when (support) {
                 is DeviceSupport.Supported -> {
                     supported = true
                     if (installed.isEmpty()) "Install a build with a backend pack." else "Local agents ready"
@@ -151,6 +312,23 @@ class MainActivity : Activity() {
                 DeviceSupport.IsolationBlockedByAppPolicy -> "Android app policy blocks Landlock on this device."
                 is DeviceSupport.IsolationUnavailable -> "This device cannot provide Landlock ABI 6."
             }
+            val bannerTint = when {
+                supported && installed.isNotEmpty() -> palette.green
+                supported -> palette.orange
+                else -> palette.red
+            }
+            val pillLabel = when {
+                supported && installed.isNotEmpty() -> "Ready"
+                supported -> "No backend"
+                else -> "Unsupported"
+            }
+            statusCard.background = GradientDrawable().apply {
+                setColor(AcpmTheme.blend(palette.cardBg, bannerTint, if (palette.isDark) 0.11f else 0.06f))
+                cornerRadius = dpF(this@MainActivity, AcpmTheme.CARD_RADIUS.toFloat())
+                setStroke(maxOf(1, dp(this@MainActivity, 1)), AcpmTheme.withAlpha(bannerTint, 0.28f))
+            }
+            statusBadgeSlot.removeAllViews()
+            statusBadgeSlot.addView(statusPill(this@MainActivity, palette, pillLabel, bannerTint))
             run.isEnabled = supported && installed.isNotEmpty() && runtime.activeRun.value == null
         }
 
@@ -192,7 +370,7 @@ class MainActivity : Activity() {
                     return@setOnClickListener
                 }
                 val endpointHost = runCatching { java.net.URI(base).host }.getOrNull()
-                AlertDialog.Builder(this)
+                AlertDialog.Builder(this, AcpmTheme.dialogTheme(palette))
                     .setTitle("Allow Android Use for this task?")
                     .setMessage("The agent may read and operate $target while it is in the foreground. " +
                         "Screen content can be sent to the configured model (${endpointHost ?: "model endpoint"}). " +
@@ -227,7 +405,7 @@ class MainActivity : Activity() {
             run.isEnabled = false
             scope.launch {
                 try {
-                    val endpoint = ModelEndpoint(base, modelId, credential.text.toString().ifBlank { null })
+                    val endpointValue = ModelEndpoint(base, modelId, credential.text.toString().ifBlank { null })
                     preferences.edit().putString("endpoint", base).putString("model", modelId).apply()
                     val previous = if (fresh.isChecked) null else runtime.sessions()
                         .lastOrNull { it.backend == backend && it.workspace == "demo" }
@@ -240,7 +418,7 @@ class MainActivity : Activity() {
                     val hostScope = host.agentScope
                     val mcp = SampleMcpServer(hostScope, sessionTools)
                     val handle = try {
-                        runtime.submitWithHostMcp(session, task.text.toString(), endpoint, mcp.binding)
+                        runtime.submitWithHostMcp(session, task.text.toString(), endpointValue, mcp.binding)
                     } catch (failure: Exception) {
                         mcp.close()
                         throw failure
@@ -268,6 +446,8 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun fieldLabel(text: String) = label(this, text, 12f, palette.textSecondary, bold = true)
+
     private fun startTaskService(runId: String) {
         startForegroundService(Intent(this, AgentTaskService::class.java).putExtra(AgentTaskService.RUN_ID, runId))
     }
@@ -279,7 +459,7 @@ class MainActivity : Activity() {
             .distinctBy { it.activityInfo.packageName }
             .map { it.loadLabel(packageManager).toString() to it.activityInfo.packageName }
             .sortedBy { it.first.lowercase() }
-        AlertDialog.Builder(this).setTitle("Choose an Android app")
+        AlertDialog.Builder(this, AcpmTheme.dialogTheme(palette)).setTitle("Choose an Android app")
             .setItems(apps.map { (label, packageName) -> "$label ($packageName)" }.toTypedArray()) { _, index ->
                 val (label, packageName) = apps[index]
                 androidTarget = packageName
@@ -308,17 +488,10 @@ class MainActivity : Activity() {
         revokeNote.isEnabled = selected
     }
 
-    private fun field(hint: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT) =
-        EditText(this).apply {
-            this.hint = hint
-            inputType = type
-            setText(value)
-        }
-
     private suspend fun showApprovals(run: AgentRun) {
         run.approval.collectLatest { request ->
             if (request == null || (application as SampleAgentHost).androidUse.runId == run.id) return@collectLatest
-            val dialog = AlertDialog.Builder(this@MainActivity).setTitle(request.title)
+            val dialog = AlertDialog.Builder(this@MainActivity, AcpmTheme.dialogTheme(palette)).setTitle(request.title)
                 .setItems(request.options.map { it.label }.toTypedArray()) { _, index ->
                     run.respondToApproval(request.id, request.options[index].id)
                 }
@@ -335,9 +508,11 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        toast.clear()
         scope.cancel()
         super.onDestroy()
     }
+
     private companion object {
         const val SELECT_NOTE = 104
     }

@@ -17,6 +17,7 @@ class SampleAgentHost : Application() {
     internal val consoleClient by lazy { SpeechServiceClient(this, packageName) }
 
     internal val androidUse by lazy { AndroidUseTurn(this, agentScope) }
+    internal val asrModelManager by lazy { AsrModelManager.create(this, agentScope) }
 
     override fun onCreate() {
         super.onCreate()

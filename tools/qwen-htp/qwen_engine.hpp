@@ -1,6 +1,7 @@
 #pragma once
 #include "qnn_runtime.hpp"
 #include "qwen_mel.hpp"
+#include "qwen_bpe.hpp"
 #include <chrono>
 #include <cstring>
 #include <fcntl.h>
@@ -59,7 +60,9 @@ template<class T> std::vector<T> read_values(const std::string& file) {
 }
 
 class Embeddings {
-    static constexpr size_t vocabulary=151936,width=1024,bytes=vocabulary*width;
+    static constexpr size_t vocabulary=151936;
+    uint32_t width_=0;
+    size_t bytes_=0;
     std::vector<float> scales_;
     const int8_t* data_=nullptr;
 public:
@@ -70,21 +73,26 @@ public:
         int fd=open(file.c_str(),O_RDONLY);
         if(fd<0)throw std::runtime_error("Cannot open Qwen embeddings");
         struct stat info{};
-        if(fstat(fd,&info)!=0 || info.st_size!=bytes){close(fd);throw std::runtime_error("Qwen embedding size mismatch");}
-        void* mapped=mmap(nullptr,bytes,PROT_READ,MAP_PRIVATE,fd,0);
+        if(fstat(fd,&info)!=0 || (info.st_size!=vocabulary*1024 && info.st_size!=vocabulary*2048)){
+            close(fd);throw std::runtime_error("Qwen embedding size mismatch");
+        }
+        bytes_=static_cast<size_t>(info.st_size);
+        width_=static_cast<uint32_t>(bytes_/vocabulary);
+        void* mapped=mmap(nullptr,bytes_,PROT_READ,MAP_PRIVATE,fd,0);
         close(fd);
         if(mapped==MAP_FAILED)throw std::runtime_error("Cannot map Qwen embeddings");
         data_=static_cast<const int8_t*>(mapped);
     }
 
-    ~Embeddings(){if(data_)munmap(const_cast<int8_t*>(data_),bytes);}
+    ~Embeddings(){if(data_)munmap(const_cast<int8_t*>(data_),bytes_);}
     Embeddings(const Embeddings&)=delete;
     Embeddings& operator=(const Embeddings&)=delete;
+    uint32_t width()const{return width_;}
     void row(int token,float* output)const {
         if(token<0 || static_cast<size_t>(token)>=vocabulary)throw std::runtime_error("Invalid Qwen token ID");
-        const auto* weights=data_+static_cast<size_t>(token)*width;
+        const auto* weights=data_+static_cast<size_t>(token)*width_;
         const float scale=scales_[token];
-        for(size_t i=0;i<width;++i)output[i]=weights[i]*scale;
+        for(size_t i=0;i<width_;++i)output[i]=weights[i]*scale;
     }
 };
 
@@ -100,10 +108,12 @@ struct Transcription {
 
 class Engine {
     double decoder_graph_ms_=0;
-    static constexpr int capacity=1024,short_history=512,prefill_size=64,width=1024;
+    static constexpr int capacity=1024,short_history=512,prefill_size=64;
     QnnRuntime runtime_;
     MelFeatures mel_;
     Embeddings embeddings_;
+    const uint32_t width_;
+    uint32_t audio_width_=0;
     std::string directory_;
     std::unique_ptr<QnnGraph> cnn_,window_,prefill_,decode_,short_decode_;
     bool shared_history_ = false;
@@ -112,6 +122,7 @@ class Engine {
     int prefill_calls_ = 0, decode_calls_ = 0;
     std::vector<int32_t> token_offsets_;
     std::vector<char> token_bytes_;
+    std::unique_ptr<ByteBpe> byte_bpe_;
     using Clock=std::chrono::steady_clock;
     static double milliseconds(Clock::time_point start){return std::chrono::duration<double,std::milli>(Clock::now()-start).count();}
     static std::string trim(std::string text) {
@@ -125,21 +136,21 @@ class Engine {
             TensorView input(named(cnn_->inputs,"mel"),{1,128,100});
             for(size_t m=0;m<128;++m)for(size_t t=0;t<100;++t)input.set(m*100+t,mel[(start+t)*128+m]);
             cnn_->execute();
-            TensorView output(named(cnn_->outputs,"audio_hidden"),{1,13,896});
+            TensorView output(named(cnn_->outputs,"audio_hidden"),{1,13,audio_width_});
             size_t tokens=(std::min<size_t>(100,frames-start)+7)/8;
-            for(size_t i=0;i<tokens*896;++i)packed.push_back(output.get(i));
+            for(size_t i=0;i<tokens*audio_width_;++i)packed.push_back(output.get(i));
         }
-        size_t total=packed.size()/896;
-        std::vector<float> result;result.reserve(total*1024);
+        size_t total=packed.size()/audio_width_;
+        std::vector<float> result;result.reserve(total*width_);
         for(size_t start=0;start<total;start+=104) {
             size_t tokens=std::min<size_t>(104,total-start);
-            TensorView input(named(window_->inputs,"hidden"),{1,104,896});
+            TensorView input(named(window_->inputs,"hidden"),{1,104,audio_width_});
             TensorView mask(named(window_->inputs,"key_mask"),{1,1,1,104});
-            for(size_t i=0;i<104*896;++i)input.set(i,i<tokens*896?packed[start*896+i]:0);
+            for(size_t i=0;i<104*audio_width_;++i)input.set(i,i<tokens*audio_width_?packed[start*audio_width_+i]:0);
             for(size_t i=0;i<104;++i)mask.set(i,i<tokens?0:-10000);
             window_->execute();
-            TensorView output(named(window_->outputs,"audio_hidden"),{1,104,1024});
-            for(size_t i=0;i<tokens*1024;++i)result.push_back(output.get(i));
+            TensorView output(named(window_->outputs,"audio_hidden"),{1,104,width_});
+            for(size_t i=0;i<tokens*width_;++i)result.push_back(output.get(i));
         }
         return result;
     }
@@ -149,8 +160,8 @@ class Engine {
         // Both decode graphs write absolute positions in the same full-size KV buffers.
         QnnGraph& graph = prefill ? *prefill_ :
             (short_decode_ && position <= short_history ? *short_decode_ : *decode_);
-        TensorView input(named(graph.inputs,"hidden"),{1,static_cast<uint32_t>(sequence),width});
-        for(size_t i=0;i<sequence*width;++i)input.set(i,i<static_cast<size_t>(valid*width)?hidden[i]:0);
+        TensorView input(named(graph.inputs,"hidden"),{1,static_cast<uint32_t>(sequence),width_});
+        for(size_t i=0;i<sequence*width_;++i)input.set(i,i<static_cast<size_t>(valid*width_)?hidden[i]:0);
         TensorView cosine(named(graph.inputs,"cos"),{1,1,static_cast<uint32_t>(sequence),128});
         TensorView sine(named(graph.inputs,"sin"),{1,1,static_cast<uint32_t>(sequence),128});
         for(int token=0;token<sequence;++token)for(int feature=0;feature<128;++feature) {
@@ -215,9 +226,11 @@ class Engine {
     }
 public:
     Engine(const std::string& library,const std::string& directory):runtime_(library),mel_((directory+"/mel_filters.f32").c_str()),
-        embeddings_(directory),directory_(directory) {
+        embeddings_(directory),width_(embeddings_.width()),directory_(directory) {
         cnn_=std::move(QnnGraph::load(runtime_,directory+"/audio_cnn.bin",{"audio_cnn"}).front());
         window_=std::move(QnnGraph::load(runtime_,directory+"/audio_window.bin",{"audio_window"}).front());
+        audio_width_ = static_cast<uint32_t>(named(cnn_->outputs,"audio_hidden").elements()/13);
+        if (audio_width_ != 896 && audio_width_ != 1024) throw std::runtime_error("Unexpected Qwen audio width");
         shared_history_ = runtime_.shared_io;
         auto graphs=QnnGraph::load(runtime_,directory+"/decoder.bin",{"gqa64","gqa"},shared_history_,"gqa512");
         for (const auto& tensor : graphs[0]->inputs)
@@ -253,7 +266,7 @@ public:
         if(token_offsets_.size()!=151937 || token_offsets_.back()!=static_cast<int32_t>(token_bytes_.size()))throw std::runtime_error("Qwen vocabulary size mismatch");
     }
     Transcription transcribe(const float* pcm, size_t samples, const std::string& language,
-                              const char*& stage, int max_tokens, bool burst) {
+                              const char*& stage, int max_tokens, bool burst, std::string_view hints) {
         stage = "HTP_PERFORMANCE";
         QnnRuntime::PerformanceVote performance(runtime_, burst);
         decoder_graph_ms_=0;
@@ -268,18 +281,29 @@ public:
         stage = "HTP_PREFILL";
         auto prefix=read_values<int32_t>(directory_+"/prompt_"+language+"_prefix.i32");
         auto suffix=read_values<int32_t>(directory_+"/prompt_"+language+"_suffix.i32");
-        const int audio_tokens=audio_embeddings.size()/width;
+        const int audio_tokens=audio_embeddings.size()/width_;
+        if (!hints.empty()) {
+            constexpr int32_t endSystem = 151645;
+            const auto end = std::find(prefix.begin(), prefix.end(), endSystem);
+            if (end == prefix.end()) throw std::runtime_error("Missing Qwen system prompt boundary");
+            const int available = capacity - static_cast<int>(prefix.size() + suffix.size()) - audio_tokens - 320;
+            if (available > 0) {
+                if (!byte_bpe_) byte_bpe_ = std::make_unique<ByteBpe>(token_offsets_, token_bytes_);
+                const auto tokens = byte_bpe_->hints(hints, std::min(available, 384));
+                prefix.insert(end, tokens.begin(), tokens.end());
+            }
+        }
         const int prompt_tokens=prefix.size()+audio_tokens+suffix.size();
         if(prompt_tokens>=capacity)throw std::runtime_error("Qwen audio prompt exceeds KV capacity");
-        std::vector<float> prompt(prompt_tokens*width);
-        for(size_t i=0;i<prefix.size();++i)embeddings_.row(prefix[i],prompt.data()+i*width);
-        std::copy(audio_embeddings.begin(),audio_embeddings.end(),prompt.begin()+prefix.size()*width);
-        for(size_t i=0;i<suffix.size();++i)embeddings_.row(suffix[i],prompt.data()+(prefix.size()+audio_tokens+i)*width);
+        std::vector<float> prompt(prompt_tokens*width_);
+        for(size_t i=0;i<prefix.size();++i)embeddings_.row(prefix[i],prompt.data()+i*width_);
+        std::copy(audio_embeddings.begin(),audio_embeddings.end(),prompt.begin()+prefix.size()*width_);
+        for(size_t i=0;i<suffix.size();++i)embeddings_.row(suffix[i],prompt.data()+(prefix.size()+audio_tokens+i)*width_);
         start=Clock::now();
         int position=0,next=-1;
         while(position<prompt_tokens) {
             const int count=std::min(prefill_size,prompt_tokens-position);
-            next=decoder(prompt.data()+position*width,count,position,true);
+            next=decoder(prompt.data()+position*width_,count,position,true);
             position+=count;
         }
         result.prefill_ms=milliseconds(start);
@@ -288,7 +312,7 @@ public:
         start=Clock::now();
         const int limit=std::min(max_tokens,capacity-position);
         bool ended=false;
-        std::vector<float> embedding(width);
+        std::vector<float> embedding(width_);
         for(int step=0;step<limit;++step) {
             if(next==151643 || next==151645){ended=true;break;}
             result.tokens.push_back(next);

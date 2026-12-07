@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Acpm" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F3F4F8</item>
+        <item name="android:statusBarColor">#F3F4F8</item>
+        <item name="android:navigationBarColor">#F3F4F8</item>
+    </style>
+</resources>

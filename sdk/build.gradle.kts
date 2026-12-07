@@ -10,7 +10,7 @@ plugins {
 android {
     namespace = "dev.androidagent.sdk"
     compileSdk = 35
-    ndkVersion = "28.2.13676358"
+    ndkVersion = providers.gradleProperty("androidNdkVersion").getOrElse("28.2.13676358")
     defaultConfig {
         minSdk = 26
         testInstrumentationRunner = "dev.androidagent.sdk.AcpAndroidProbe"
@@ -53,7 +53,7 @@ androidComponents.onVariants { variant ->
     }
     variant.sources.jniLibs?.addGeneratedSourceDirectory(launcher, BuildLauncher::output)
 }
-kotlin { jvmToolchain(17) }
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

@@ -93,6 +93,9 @@ class HtpAsr @JvmOverloads constructor(
         val manifest = runCatching {
             JSONObject(app.assets.open("qwen-htp-manifest.json").bufferedReader().use { it.readText() })
         }.getOrElse { return HtpAvailability.RUNTIME_NOT_INSTALLED }
+        if (manifest.optInt("schemaVersion", 1) >= 2) {
+            return availabilityV2(manifest)
+        }
         val supported = manifest.optJSONArray("socModels")
         val compatibleSoc = if (supported == null) Build.SOC_MODEL.startsWith("SM8850", ignoreCase = true)
             else (0 until supported.length()).any {
@@ -107,6 +110,74 @@ class HtpAsr @JvmOverloads constructor(
         if (!compatibleSoc && detectedArch(runtimeDirectory, worker) != genericArch) return HtpAvailability.UNSUPPORTED_DEVICE
         if (!complete(modelDirectory, manifest.getJSONObject("models"))) return HtpAvailability.MODELS_NOT_INSTALLED
         return HtpAvailability.READY
+    }
+
+    private fun availabilityV2(manifest: JSONObject): HtpAvailability {
+        val runtimes = manifest.optJSONObject("runtimes") ?: return HtpAvailability.RUNTIME_NOT_INSTALLED
+        var anySocMatched = false
+        var installedRuntime: JSONObject? = null
+        var installedSocMatched = false
+        for (key in runtimes.keys()) {
+            val entry = runtimes.optJSONObject(key) ?: continue
+            val socMatched = matchesSoc(entry.optJSONArray("socModels"))
+            if (socMatched) anySocMatched = true
+            val libs = entry.optJSONObject("libraries") ?: continue
+            if (completeV2(runtimeDirectory, libs)) {
+                installedRuntime = entry
+                installedSocMatched = socMatched
+            }
+        }
+        val runtime = installedRuntime ?: return if (anySocMatched) {
+            HtpAvailability.RUNTIME_NOT_INSTALLED
+        } else {
+            HtpAvailability.UNSUPPORTED_DEVICE
+        }
+        if (!installedSocMatched) {
+            val expectedArch = runtime.optInt("htpArch")
+            if (expectedArch == 0 || detectedArch(runtimeDirectory, worker) != expectedArch) {
+                return HtpAvailability.UNSUPPORTED_DEVICE
+            }
+        }
+        if (!completeModelDirectory(manifest)) return HtpAvailability.MODELS_NOT_INSTALLED
+        return HtpAvailability.READY
+    }
+
+    private fun matchesSoc(supported: org.json.JSONArray?): Boolean {
+        if (supported == null || Build.VERSION.SDK_INT < 31) return false
+        val current = Build.SOC_MODEL.trim()
+        if (current.isEmpty()) return false
+        return (0 until supported.length()).any { index ->
+            val soc = supported.getString(index)
+            current.equals(soc, ignoreCase = true) || current.startsWith("$soc-", ignoreCase = true)
+        }
+    }
+
+    private fun completeV2(directory: File, entries: JSONObject): Boolean = entries.keys().asSequence().all { name ->
+        val entry = entries.optJSONObject(name) ?: return@all false
+        val file = File(directory, name)
+        file.isFile && file.canRead() && file.length() == entry.getLong("bytes")
+    }
+
+    private fun completeModelDirectory(manifest: JSONObject): Boolean {
+        val required = manifest.optJSONArray("requiredModelFiles") ?: return false
+        for (index in 0 until required.length()) {
+            val file = File(modelDirectory, required.getString(index))
+            if (!file.isFile || !file.canRead() || file.length() <= 0L) return false
+        }
+        val localManifestFile = File(modelDirectory, "manifest.json")
+        if (localManifestFile.isFile && localManifestFile.canRead()) {
+            val localFiles = runCatching {
+                JSONObject(localManifestFile.readText()).optJSONObject("files")
+            }.getOrNull() ?: return false
+            for (name in localFiles.keys()) {
+                val entry = localFiles.optJSONObject(name) ?: return false
+                val expectedBytes = entry.optLong("bytes", -1L)
+                if (expectedBytes <= 0L) return false
+                val file = File(modelDirectory, name)
+                if (!file.isFile || !file.canRead() || file.length() != expectedBytes) return false
+            }
+        }
+        return true
     }
 
     suspend fun transcribe(
@@ -284,6 +355,10 @@ class HtpAsr @JvmOverloads constructor(
             configuration = null
         }
 
+        suspend fun stopWorker() {
+            execution.withLock { stop() }
+        }
+
         private fun start(config: WorkerConfiguration): WorkerPipe = try {
             val runtime = config.runtime.path
             WorkerPipe(ProcessBuilder(config.executable.path, runtime, config.model.path, config.idleMs.toString()).apply {
@@ -385,6 +460,8 @@ class HtpAsr @JvmOverloads constructor(
         }
 
         fun serviceStatus(): HtpServiceStatus = InferenceServer.status()
+
+        suspend fun stopWorker() = InferenceServer.stopWorker()
 
         private const val WINDOW_SAMPLES = 24L * SAMPLE_RATE
         private const val PREFIX = "SOUND_QWEN_HTP\t"

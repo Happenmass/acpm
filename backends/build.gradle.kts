@@ -9,7 +9,7 @@ plugins {
 android {
     namespace = "dev.androidagent.backends"
     compileSdk = 35
-    ndkVersion = "28.2.13676358"
+    ndkVersion = providers.gradleProperty("androidNdkVersion").getOrElse("28.2.13676358")
     defaultConfig { minSdk = 26 }
     publishing.singleVariant("release")
 }

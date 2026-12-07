@@ -12,9 +12,9 @@ An Activity can subscribe to an application-owned task after recreation. A subse
 
 The standalone AI SDK APK opens a runtime console with an overview, Agent sessions and model status. The console reads actual request counts, backend state, reported context use, ACP image events, app PSS and HTP worker RSS. Its Agent view is scoped to the console's own Agent host, and its speech request counts include authorized external clients.
 
-Build the companion APK with `-PspeechHtp` to include the checked Qwen3-ASR, Pyannote and ERes2NetV2 weights. The service extracts them into its own private storage on first use. An Android app can use `dev.androidagent:android-ai-client:0.1.0-dev` to call that service without packaging any speech runtime or weights. The same-signer client supplies read-only WAV descriptors and receives results through Android Binder. See the [speech service build and interface](docs/speech.md).
+Build the companion APK with `-PspeechHtp` to include the multi-SoC QAIRT runtimes (2.50 for SM8650/SM8750/SM8850 and 2.52 for SM8950/SM8975), the universal Qwen3-ASR 0.6B/1.7B HTP worker, and the Pyannote/ERes2NetV2 weights. Qwen3-ASR weights are downloaded on demand inside the console's **Models** tab from ModelScope or Hugging Face based on automatic GPU/SoC detection and model recommendation (pass `-PbundleQwenModels` if you explicitly need an offline build with bundled Qwen weights). An Android app can use `dev.androidagent:android-ai-client:0.1.0-dev` to call that service without packaging any speech runtime or weights. The same-signer client supplies read-only WAV descriptors and receives results through Android Binder. See the [speech service build and interface](docs/speech.md).
 
-The public build supports two HTP profiles, architecture-targeted O2 and SM8850-tuned O3. Both keep AR64 prefill at O2. Rebuild the model for another target using the [export scripts and release instructions](tools/qwen-htp/export/README.md).
+The universal release APK ships multi-SoC QAIRT runtimes covering SM8650, SM8750, SM8850, SM8950 and SM8975 with on-demand Qwen3-ASR 0.6B/1.7B downloads. Rebuild a custom model export for another target using the [export scripts and release instructions](tools/qwen-htp/export/README.md).
 
 ## Android Use
 
@@ -34,7 +34,7 @@ The package uses [OpenMA Pi ACP](https://github.com/openma-ai/pi-acp) and [Codex
 
 ## Build the sample
 
-Use JDK 17 or 21 to run Gradle, JDK 17 for the Kotlin toolchain, Android SDK Platform 35 and NDK 28.2.13676358. Builds with runtime packs also require Node 24/npm and Python 3.11+. Install zstd for Codex. Downloads happen at build time and are pinned by the dependency lock and SHA-256 hashes.
+Use JDK 17 or 21 to build (bytecode targets JVM 17), Android SDK Platform 35 and NDK 28.2.13676358 (or pass `-PandroidNdkVersion=<installed>`). Builds with runtime packs also require Node 24/npm and Python 3.11+. Install zstd for Codex. Downloads happen at build time and are pinned by the dependency lock and SHA-256 hashes.
 
 ```sh
 ./gradlew :sample:assembleDebug -PagentBackends=pi,codex
